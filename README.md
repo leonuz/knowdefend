@@ -141,6 +141,7 @@ The project already includes:
 See:
 
 - [docs/architecture.md](./docs/architecture.md)
+- [docs/entra-oidc-production.md](./docs/entra-oidc-production.md)
 - [docs/security.md](./docs/security.md)
 - [docs/azure-setup.md](./docs/azure-setup.md)
 

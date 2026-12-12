@@ -142,6 +142,7 @@ Ver:
 
 - [docs/architecture.md](./docs/architecture.md)
 - [docs/architecture.es.md](./docs/architecture.es.md)
+- [docs/entra-oidc-production.es.md](./docs/entra-oidc-production.es.md)
 - [docs/security.md](./docs/security.md)
 - [docs/azure-setup.es.md](./docs/azure-setup.es.md)
 

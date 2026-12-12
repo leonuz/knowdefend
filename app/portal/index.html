@@ -24,50 +24,36 @@
     <main class="site-main">
         <section class="section-title portal-intro">
             <p class="eyebrow">Secure Portal</p>
-            <h1 class="portal-heading">Magic-link access for client material and future secure features</h1>
+            <h1 class="portal-heading">Microsoft Entra access for protected client material</h1>
             <p class="portal-copy">
-                This portal is designed to sit behind Azure Functions, Cosmos DB, and Key Vault.
-                Authentication uses email-based magic links for approved client accounts so you can avoid password handling in v1.
+                Sign in through the KnowDefend Microsoft Entra tenant. Portal access remains restricted
+                until an administrator approves the account.
             </p>
         </section>
 
         <section class="portal-layout" id="auth">
             <article class="contact-panel">
-                <p class="eyebrow">Current Plan</p>
+                <p class="eyebrow">Access Control</p>
                 <h2>Auth flow</h2>
                 <ul>
-                    <li>Client account is approved before portal access is allowed.</li>
-                    <li>Approved user requests access with email.</li>
-                    <li>Azure Function issues a short-lived magic link only for approved accounts.</li>
-                    <li>Resend delivers the login email.</li>
-                    <li>Cosmos DB stores users, pending links, and sessions.</li>
-                    <li>Blob Storage can later hold private documents tied to the account.</li>
+                    <li>Microsoft Entra validates the organizational identity with OIDC.</li>
+                    <li>The first sign-in records a pending access request.</li>
+                    <li>An administrator approves or disables portal access.</li>
+                    <li>Cosmos DB stores approval state and short-lived sessions.</li>
+                    <li>Private documents remain behind server-side authorization.</li>
                 </ul>
             </article>
 
-            <form class="contact-form portal-form js-auth-form" novalidate>
-                <label class="honeypot" aria-hidden="true">
-                    Website
-                    <input type="text" name="website" tabindex="-1" autocomplete="off">
-                </label>
-                <label class="full-width">
-                    Approved Work Email
-                    <input type="email" name="email" autocomplete="email" maxlength="254" required placeholder="name@company.com">
-                </label>
-                <label>
-                    Full Name
-                    <input type="text" name="name" autocomplete="name" minlength="2" maxlength="120" placeholder="Optional for first request">
-                </label>
-                <label>
-                    Company
-                    <input type="text" name="company" autocomplete="organization" maxlength="120">
-                </label>
+            <div class="portal-auth-panel portal-form">
+                <p class="eyebrow">Microsoft Entra ID</p>
+                <h2>Organizational sign-in</h2>
+                <p>Use an account in the KnowDefend tenant. New accounts are submitted to the administrator for approval.</p>
                 <div class="form-actions">
-                    <button class="button button-primary" type="submit">Send Magic Link</button>
+                    <a class="button button-primary" href="/api/oidc-login">Sign In With Microsoft</a>
                     <button class="button button-secondary js-logout-button" type="button">Sign Out</button>
                     <p class="form-status js-auth-status" aria-live="polite"></p>
                 </div>
-            </form>
+            </div>
         </section>
 
         <section class="section" id="documents">
@@ -86,7 +72,7 @@
                 </article>
                 <article class="service-block accent-gold">
                     <h3>Portal Session</h3>
-                    <p class="js-session-summary">No active session detected yet. Once auth is wired with Azure settings, this area can load user-specific content.</p>
+                    <p class="js-session-summary">No active session. Sign in with an approved KnowDefend Microsoft Entra account.</p>
                 </article>
             </div>
             <div class="document-panel">

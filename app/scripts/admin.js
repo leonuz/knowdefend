@@ -134,7 +134,7 @@ async function loadUsers() {
     setText(usersStatus, "Loading users...", "");
 
     try {
-        const result = await adminFetch(`/api/admin/users?status=${encodeURIComponent(status)}`, {
+        const result = await adminFetch(`/api/portal-users?status=${encodeURIComponent(status)}`, {
             method: "GET",
         });
 
@@ -149,7 +149,7 @@ async function loadUsers() {
 }
 
 async function updateUser(payload, statusTarget = usersStatus) {
-    const result = await adminFetch("/api/admin/users", {
+    const result = await adminFetch("/api/portal-users", {
         method: "PATCH",
         body: JSON.stringify(payload),
     });

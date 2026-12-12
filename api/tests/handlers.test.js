@@ -4,18 +4,13 @@ const assert = require("node:assert/strict");
 const contact = require("../contact");
 const adminUsers = require("../admin-users");
 const documents = require("../documents");
-const requestMagicLink = require("../request-magic-link");
-const verifyMagicLink = require("../verify-magic-link");
+const { hashToken } = require("../shared/auth");
 
 function createContext() {
     function log() {}
     log.warn = function warn() {};
     log.error = function error() {};
-
-    return {
-        log,
-        res: null,
-    };
+    return { log, res: null };
 }
 
 function createNotFoundError() {
@@ -26,16 +21,12 @@ function createNotFoundError() {
 
 function createFakeContainer(seed = {}) {
     const records = new Map(Object.entries(seed));
-
     return {
         records,
         item(id) {
             return {
                 async read() {
-                    if (!records.has(id)) {
-                        throw createNotFoundError();
-                    }
-
+                    if (!records.has(id)) throw createNotFoundError();
                     return { resource: records.get(id) };
                 },
                 async delete() {
@@ -52,65 +43,9 @@ function createFakeContainer(seed = {}) {
     };
 }
 
-function loadRequestMagicLinkWithMocks(containers, sentEmails) {
-    const requestPath = require.resolve("../request-magic-link");
-    const cosmosPath = require.resolve("../shared/cosmos");
-    const resendPath = require.resolve("resend");
-    const originalCosmos = require.cache[cosmosPath];
-    const originalResend = require.cache[resendPath];
-    const originalRequest = require.cache[requestPath];
-
-    delete require.cache[requestPath];
-    require.cache[cosmosPath] = {
-        id: cosmosPath,
-        filename: cosmosPath,
-        loaded: true,
-        exports: {
-            getContainers: async () => containers,
-        },
-    };
-    require.cache[resendPath] = {
-        id: resendPath,
-        filename: resendPath,
-        loaded: true,
-        exports: {
-            Resend: class {
-                constructor() {}
-
-                emails = {
-                    send: async (message) => {
-                        sentEmails.push(message);
-                        return { id: "email_test" };
-                    },
-                };
-            },
-        },
-    };
-
-    const handler = require("../request-magic-link");
-
-    return {
-        handler,
-        restore() {
-            delete require.cache[requestPath];
-
-            if (originalCosmos) {
-                require.cache[cosmosPath] = originalCosmos;
-            } else {
-                delete require.cache[cosmosPath];
-            }
-
-            if (originalResend) {
-                require.cache[resendPath] = originalResend;
-            } else {
-                delete require.cache[resendPath];
-            }
-
-            if (originalRequest) {
-                require.cache[requestPath] = originalRequest;
-            }
-        },
-    };
+function restoreModule(path, original) {
+    if (original) require.cache[path] = original;
+    else delete require.cache[path];
 }
 
 function loadAdminUsersWithMocks(containers, adminToken = "admin-test-token") {
@@ -126,44 +61,97 @@ function loadAdminUsersWithMocks(containers, adminToken = "admin-test-token") {
         id: cosmosPath,
         filename: cosmosPath,
         loaded: true,
-        exports: {
-            getContainers: async () => containers,
-        },
+        exports: { getContainers: async () => containers },
     };
-
     const handler = require("../admin-users");
 
     return {
         handler,
         restore() {
             delete require.cache[requestPath];
-
-            if (originalCosmos) {
-                require.cache[cosmosPath] = originalCosmos;
-            } else {
-                delete require.cache[cosmosPath];
-            }
-
-            if (originalRequest) {
-                require.cache[requestPath] = originalRequest;
-            }
-
-            if (previousAdminToken === undefined) {
-                delete process.env.ADMIN_API_TOKEN;
-            } else {
-                process.env.ADMIN_API_TOKEN = previousAdminToken;
-            }
+            restoreModule(cosmosPath, originalCosmos);
+            restoreModule(requestPath, originalRequest);
+            if (previousAdminToken === undefined) delete process.env.ADMIN_API_TOKEN;
+            else process.env.ADMIN_API_TOKEN = previousAdminToken;
         },
     };
 }
 
+function loadOidcCallbackWithMocks(containers, claims) {
+    const requestPath = require.resolve("../oidc-callback");
+    const cosmosPath = require.resolve("../shared/cosmos");
+    const configPath = require.resolve("../shared/config");
+    const oidcPath = require.resolve("../shared/oidc");
+    const originals = new Map([
+        [requestPath, require.cache[requestPath]],
+        [cosmosPath, require.cache[cosmosPath]],
+        [configPath, require.cache[configPath]],
+        [oidcPath, require.cache[oidcPath]],
+    ]);
+
+    delete require.cache[requestPath];
+    require.cache[cosmosPath] = {
+        id: cosmosPath,
+        filename: cosmosPath,
+        loaded: true,
+        exports: { getContainers: async () => containers },
+    };
+    require.cache[configPath] = {
+        id: configPath,
+        filename: configPath,
+        loaded: true,
+        exports: {
+            readOidcConfig: () => ({
+                appBaseUrl: "https://www.knowdefend.com",
+                entraTenantId: "tenant-test",
+                entraPortalClientId: "client-test",
+                entraPortalClientSecret: "secret-test",
+                oidcStateCookieName: "knowdefend_oidc_state",
+                oidcStateTtlMinutes: 10,
+                sessionCookieName: "knowdefend_session",
+                sessionTtlHours: 24,
+            }),
+        },
+    };
+    require.cache[oidcPath] = {
+        id: oidcPath,
+        filename: oidcPath,
+        loaded: true,
+        exports: {
+            callbackUrl: () => "https://www.knowdefend.com/api/oidc-callback",
+            getOidcClient: async () => ({
+                callback: async () => ({ claims: () => claims }),
+            }),
+        },
+    };
+    const handler = require("../oidc-callback");
+
+    return {
+        handler,
+        restore() {
+            delete require.cache[requestPath];
+            for (const [path, original] of originals) restoreModule(path, original);
+        },
+    };
+}
+
+function oidcStateContainer(state) {
+    const stateHash = hashToken(state);
+    return createFakeContainer({
+        [`oidc_${stateHash}`]: {
+            id: `oidc_${stateHash}`,
+            type: "oidc_state",
+            nonce: "nonce-test",
+            codeVerifier: "verifier-test",
+            expiresAt: "2099-01-01T00:00:00.000Z",
+        },
+    });
+}
+
 test("contact rejects invalid payload before external dependencies", async () => {
     const context = createContext();
-
     await contact(context, {
-        headers: {
-            "content-type": "application/json",
-        },
+        headers: { "content-type": "application/json" },
         body: {
             name: "A",
             email: "bad-email",
@@ -172,45 +160,20 @@ test("contact rejects invalid payload before external dependencies", async () =>
             message: "too short",
         },
     });
-
     assert.equal(context.res.status, 400);
     assert.match(context.res.body.error, /name|valid|between/i);
-});
-
-test("request magic link rejects malformed email before external dependencies", async () => {
-    const context = createContext();
-
-    await requestMagicLink(context, {
-        headers: {
-            "content-type": "application/json",
-        },
-        body: {
-            email: "not-an-email",
-        },
-    });
-
-    assert.equal(context.res.status, 400);
 });
 
 test("admin users rejects missing admin token before external dependencies", async () => {
     const context = createContext();
     const previousAdminToken = process.env.ADMIN_API_TOKEN;
     process.env.ADMIN_API_TOKEN = "admin-test-token";
-
     try {
-        await adminUsers(context, {
-            method: "GET",
-            headers: {},
-            query: {},
-        });
-
+        await adminUsers(context, { method: "GET", headers: {}, query: {} });
         assert.equal(context.res.status, 401);
     } finally {
-        if (previousAdminToken === undefined) {
-            delete process.env.ADMIN_API_TOKEN;
-        } else {
-            process.env.ADMIN_API_TOKEN = previousAdminToken;
-        }
+        if (previousAdminToken === undefined) delete process.env.ADMIN_API_TOKEN;
+        else process.env.ADMIN_API_TOKEN = previousAdminToken;
     }
 });
 
@@ -218,7 +181,6 @@ test("admin users updates portal user status with valid token", async () => {
     const context = createContext();
     const users = createFakeContainer();
     const { handler, restore } = loadAdminUsersWithMocks({ users });
-
     try {
         await handler(context, {
             method: "PATCH",
@@ -233,7 +195,6 @@ test("admin users updates portal user status with valid token", async () => {
                 company: "Client Co",
             },
         });
-
         assert.equal(context.res.status, 200);
         assert.equal(context.res.body.user.status, "approved");
         assert.equal(users.records.get("user_client@example.com").status, "approved");
@@ -242,114 +203,101 @@ test("admin users updates portal user status with valid token", async () => {
     }
 });
 
-test("request magic link records pending access but does not email unapproved users", async () => {
+test("OIDC callback records a new tenant user as pending without creating a session", async () => {
     const context = createContext();
+    const state = "oidc_state_value_1234567890";
     const users = createFakeContainer();
-    const auth = createFakeContainer();
-    const sentEmails = [];
-    const { handler, restore } = loadRequestMagicLinkWithMocks({
-        users,
-        auth,
-        config: {
-            magicLinkThrottleSeconds: 60,
-            magicLinkTtlMinutes: 15,
-            appBaseUrl: "https://www.knowdefend.com",
-            resendApiKey: "test",
-            resendFromEmail: "Defense Security <noreply@example.com>",
-        },
-    }, sentEmails);
-
+    const auth = oidcStateContainer(state);
+    const { handler, restore } = loadOidcCallbackWithMocks({ users, auth }, {
+        tid: "tenant-test",
+        oid: "entra-user-1",
+        preferred_username: "new.client@knowdefend.com",
+        name: "New Client",
+    });
     try {
         await handler(context, {
-            headers: {
-                "content-type": "application/json",
-                "x-forwarded-for": "203.0.113.10",
-            },
-            body: {
-                email: "new.client@example.com",
-                name: "New Client",
-                company: "Example Co",
-            },
+            headers: { cookie: `knowdefend_oidc_state=${state}` },
+            query: { code: "authorization-code", state },
         });
-
-        assert.equal(context.res.status, 200);
-        assert.match(context.res.body.message, /approved/i);
-        assert.equal(sentEmails.length, 0);
-        assert.equal(users.records.get("user_new.client@example.com").status, "pending");
-        assert.equal(auth.records.size, 3);
+        assert.equal(context.res.status, 302);
+        assert.match(context.res.headers.Location, /auth=pending/);
+        assert.equal(users.records.get("user_new.client@knowdefend.com").status, "pending");
+        assert.equal([...auth.records.values()].filter((record) => record.type === "session").length, 0);
     } finally {
         restore();
     }
 });
 
-test("request magic link emails approved users", async () => {
+test("OIDC callback creates a session for an approved tenant user", async () => {
     const context = createContext();
+    const state = "oidc_state_value_0987654321";
     const users = createFakeContainer({
-        "user_approved@example.com": {
-            id: "user_approved@example.com",
+        "user_approved@knowdefend.com": {
+            id: "user_approved@knowdefend.com",
             type: "user",
-            email: "approved@example.com",
+            email: "approved@knowdefend.com",
             name: "Approved User",
-            company: "Example Co",
+            company: "KnowDefend",
             status: "approved",
             createdAt: "2026-01-01T00:00:00.000Z",
         },
     });
-    const auth = createFakeContainer();
-    const sentEmails = [];
-    const { handler, restore } = loadRequestMagicLinkWithMocks({
-        users,
-        auth,
-        config: {
-            magicLinkThrottleSeconds: 60,
-            magicLinkTtlMinutes: 15,
-            appBaseUrl: "https://www.knowdefend.com",
-            resendApiKey: "test",
-            resendFromEmail: "Defense Security <noreply@example.com>",
-        },
-    }, sentEmails);
-
+    const auth = oidcStateContainer(state);
+    const { handler, restore } = loadOidcCallbackWithMocks({ users, auth }, {
+        tid: "tenant-test",
+        oid: "entra-user-2",
+        preferred_username: "approved@knowdefend.com",
+        name: "Approved User",
+    });
     try {
         await handler(context, {
-            headers: {
-                "content-type": "application/json",
-                "x-forwarded-for": "203.0.113.11",
-            },
-            body: {
-                email: "approved@example.com",
-            },
+            headers: { cookie: `knowdefend_oidc_state=${state}` },
+            query: { code: "authorization-code", state },
         });
-
-        assert.equal(context.res.status, 200);
-        assert.match(context.res.body.message, /approved/i);
-        assert.equal(sentEmails.length, 1);
-        assert.equal(sentEmails[0].to[0], "approved@example.com");
-        assert.equal([...auth.records.values()].filter((record) => record.type === "magic_link").length, 1);
+        assert.equal(context.res.status, 302);
+        assert.match(context.res.headers.Location, /auth=success/);
+        assert.equal([...auth.records.values()].filter((record) => record.type === "session").length, 1);
+        assert.ok(context.res.headers["Set-Cookie"].some((cookie) => cookie.startsWith("knowdefend_session=")));
     } finally {
         restore();
     }
 });
 
-test("verify magic link rejects malformed token", async () => {
+test("OIDC callback rejects an identity change for an approved email", async () => {
     const context = createContext();
-
-    await verifyMagicLink(context, {
-        query: {
-            email: "leo@example.com",
-            token: "short",
+    const state = "oidc_state_value_identity_check";
+    const users = createFakeContainer({
+        "user_approved@knowdefend.com": {
+            id: "user_approved@knowdefend.com",
+            type: "user",
+            email: "approved@knowdefend.com",
+            status: "approved",
+            entraObjectId: "original-entra-user",
         },
     });
-
-    assert.equal(context.res.status, 400);
+    const auth = oidcStateContainer(state);
+    const { handler, restore } = loadOidcCallbackWithMocks({ users, auth }, {
+        tid: "tenant-test",
+        oid: "replacement-entra-user",
+        preferred_username: "approved@knowdefend.com",
+        name: "Approved User",
+    });
+    try {
+        await handler(context, {
+            headers: { cookie: `knowdefend_oidc_state=${state}` },
+            query: { code: "authorization-code", state },
+        });
+        assert.equal(context.res.status, 302);
+        assert.match(context.res.headers.Location, /auth=unauthorized/);
+        assert.equal([...auth.records.values()].filter((record) => record.type === "session").length, 0);
+    } finally {
+        restore();
+    }
 });
 
 test("documents requires authentication", async () => {
     const context = createContext();
-
-    await documents(context, {
-        headers: {},
-    });
-
+    await documents(context, { headers: {} });
     assert.equal(context.res.status, 401);
     assert.match(context.res.body.error, /authentication required/i);
 });

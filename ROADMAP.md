@@ -12,7 +12,8 @@
 - consolidate Azure resource layout across legacy and new resource groups
 - finish wiring Blob settings and document operations in production
 - complete Key Vault and secret-management cleanup
-- wire Application Insights into the active Functions paths
+- verify Application Insights traces in production after app settings are deployed
+- harden the admin token flow or replace it with stronger operator auth
 - add production deploy validation steps
 
 ## Phase 3. Secure portal
@@ -20,7 +21,7 @@
 - refine protected portal state for authenticated users
 - expose richer private document metadata through backend authorization
 - add document visibility rules by role, audience, or customer
-- support better signed-in portal workflows beyond magic-link access
+- support better signed-in portal workflows beyond the initial Entra approval gate
 
 ## Phase 4. Blob-backed content
 
@@ -32,7 +33,7 @@
 
 ## Phase 5. Security hardening
 
-- add Application Insights telemetry and dashboards
+- add Application Insights dashboards and alert rules
 - add deployment smoke tests
 - validate throttling behavior against real Cosmos containers
 - review cookie and session lifecycle in production

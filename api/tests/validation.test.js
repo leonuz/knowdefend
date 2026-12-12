@@ -4,7 +4,6 @@ const assert = require("node:assert/strict");
 const {
     validateEmail,
     validateContactPayload,
-    validateMagicLinkPayload,
 } = require("../shared/validation");
 
 test("validateEmail accepts a normal address", () => {
@@ -39,15 +38,6 @@ test("validateContactPayload rejects short messages", () => {
         company: "KnowDefend",
         service: "assessment",
         message: "too short",
-    });
-
-    assert.equal(result.ok, false);
-});
-
-test("validateMagicLinkPayload rejects honeypot submissions", () => {
-    const result = validateMagicLinkPayload({
-        email: "leo@example.com",
-        website: "spam.example",
     });
 
     assert.equal(result.ok, false);

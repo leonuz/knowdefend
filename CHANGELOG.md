@@ -12,7 +12,7 @@ All notable changes to this project will be documented in this file.
 - shared frontend styles, assets, and client-side validation
 - Azure Functions backend scaffold in `api/`
 - contact workflow endpoint
-- magic-link authentication endpoints
+- tenant-specific Microsoft Entra OIDC endpoints with Authorization Code + PKCE
 - session lookup and logout endpoints
 - Cosmos DB container model for users, auth, leads, and documents
 - authenticated private document endpoints in `api/documents` and `api/document-download`
@@ -28,13 +28,19 @@ All notable changes to this project will be documented in this file.
 - security headers were tightened in Static Web Apps configuration
 - portal now lists authenticated private documents backed by Cosmos metadata
 - deployment is live at `https://www.knowdefend.com/` and `https://www.knowdefend.com/portal/`
+- first-time Entra users are recorded as `pending`; only approved users receive portal sessions
+
+### Removed
+
+- email magic-link endpoints, portal form, configuration, and tests
 
 ### Security
 
 - added server-side payload validation
-- added client-side validation for contact and auth forms
-- added honeypot fields for bot rejection
-- added hashed token handling for sessions and magic links
+- added client-side validation for the contact form
+- added a honeypot field for contact-form bot rejection
+- added hashed session tokens and short-lived OIDC transaction records
+- added state, nonce, PKCE, tenant, and Entra object-ID validation
 - added no-store cache headers for sensitive endpoints
 - added basic rate-limiting design using Cosmos TTL records
 - validated secure session handling and logout flow over HTTPS in production

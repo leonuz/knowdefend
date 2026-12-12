@@ -17,6 +17,7 @@
   "dependencies": {
     "@azure/cosmos": "^4.3.0",
     "@azure/storage-blob": "^12.27.0",
+    "openid-client": "^5.7.1",
     "resend": "^4.1.0"
   },
   "devDependencies": {

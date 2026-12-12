@@ -1,12 +1,14 @@
-const { readSessionConfig } = require("../shared/config");
+const { readOidcConfig } = require("../shared/config");
 const { json, getCookies, createCookie } = require("../shared/http");
 const { getContainers } = require("../shared/cosmos");
 const { hashToken } = require("../shared/auth");
 const { secureHeaders } = require("../shared/security");
+const { logoutUrl } = require("../shared/oidc");
+const { logInfo, logError } = require("../shared/telemetry");
 
 module.exports = async function logout(context, req) {
     try {
-        const config = readSessionConfig();
+        const config = readOidcConfig();
         const cookies = getCookies(req);
         const sessionToken = cookies[config.sessionCookieName];
 
@@ -32,12 +34,19 @@ module.exports = async function logout(context, req) {
             maxAge: 0,
         });
 
-        return json(context, 200, { message: "Signed out." }, {
+        logInfo(context, "auth.logout_completed", {
+            hadSession: Boolean(sessionToken),
+        });
+
+        return json(context, 200, {
+            message: "Signed out.",
+            logoutUrl: logoutUrl(config),
+        }, {
             ...secureHeaders(),
             "Set-Cookie": expiredCookie,
         });
     } catch (error) {
-        context.log.error("logout error", error);
+        logError(context, "auth.logout_error", error);
         return json(context, 500, { error: "Unable to sign out." }, secureHeaders());
     }
 };

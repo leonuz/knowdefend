@@ -6,8 +6,8 @@
       "type": "httpTrigger",
       "direction": "in",
       "name": "req",
-      "methods": ["post"],
-      "route": "request-magic-link"
+      "methods": ["get"],
+      "route": "oidc-callback"
     },
     {
       "type": "http",

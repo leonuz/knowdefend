@@ -4,6 +4,7 @@ const { json, parseBody } = require("../shared/http");
 const { createId } = require("../shared/auth");
 const { validateContactPayload } = require("../shared/validation");
 const { getClientIp, enforceThrottle, secureHeaders } = require("../shared/security");
+const { logInfo, logWarn, logError } = require("../shared/telemetry");
 
 module.exports = async function contact(context, req) {
     try {
@@ -11,6 +12,9 @@ module.exports = async function contact(context, req) {
         const validation = validateContactPayload(body);
 
         if (!validation.ok) {
+            logWarn(context, "contact.validation_failed", {
+                reason: validation.error,
+            });
             return json(context, 400, { error: validation.error }, secureHeaders());
         }
 
@@ -24,6 +28,11 @@ module.exports = async function contact(context, req) {
         );
 
         if (!throttle.allowed) {
+            logWarn(context, "contact.throttled", {
+                email,
+                service,
+                ip,
+            });
             return json(context, 429, { error: "Please wait before sending another request." }, secureHeaders());
         }
 
@@ -58,9 +67,15 @@ module.exports = async function contact(context, req) {
             `,
         });
 
+        logInfo(context, "contact.accepted", {
+            email,
+            service,
+            company: company || "",
+        });
+
         return json(context, 200, { message: "Request received. We will follow up by email." }, secureHeaders());
     } catch (error) {
-        context.log.error("contact error", error);
+        logError(context, "contact.error", error);
         return json(context, 500, { error: "Unable to send request right now." }, secureHeaders());
     }
 };

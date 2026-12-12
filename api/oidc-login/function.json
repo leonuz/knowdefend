@@ -7,7 +7,7 @@
       "direction": "in",
       "name": "req",
       "methods": ["get"],
-      "route": "verify-magic-link"
+      "route": "oidc-login"
     },
     {
       "type": "http",

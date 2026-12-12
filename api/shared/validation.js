@@ -105,37 +105,6 @@ function validateContactPayload(body = {}) {
     };
 }
 
-function validateMagicLinkPayload(body = {}) {
-    const email = validateEmail(body.email);
-    if (!email.ok) return email;
-
-    const nameValue = normalizeText(body.name);
-    const companyValue = normalizeText(body.company);
-
-    if (nameValue) {
-        const name = validateName(nameValue);
-        if (!name.ok) return name;
-    }
-
-    if (companyValue) {
-        const company = validateCompany(companyValue);
-        if (!company.ok) return company;
-    }
-
-    if (String(body.website || "").trim()) {
-        return { ok: false, error: "Automated submission rejected." };
-    }
-
-    return {
-        ok: true,
-        value: {
-            email: email.value,
-            name: nameValue,
-            company: companyValue,
-        },
-    };
-}
-
 module.exports = {
     normalizeText,
     normalizeMultiline,
@@ -145,5 +114,4 @@ module.exports = {
     validateService,
     validateMessage,
     validateContactPayload,
-    validateMagicLinkPayload,
 };

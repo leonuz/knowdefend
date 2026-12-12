@@ -2,9 +2,9 @@ const defaults = {
     appBaseUrl: "http://127.0.0.1:4173",
     sessionCookieName: "knowdefend_session",
     sessionTtlHours: 24,
-    magicLinkTtlMinutes: 15,
+    oidcStateCookieName: "knowdefend_oidc_state",
+    oidcStateTtlMinutes: 10,
     contactThrottleSeconds: 60,
-    magicLinkThrottleSeconds: 60,
     cosmosDatabase: "knowdefend",
     usersContainer: "users",
     authContainer: "auth",
@@ -40,9 +40,20 @@ function readConfig() {
         blobPrivateContainer: process.env.BLOB_CONTAINER_PRIVATE_DOCS || defaults.blobPrivateContainer,
         sessionCookieName: process.env.SESSION_COOKIE_NAME || defaults.sessionCookieName,
         sessionTtlHours: Number(process.env.SESSION_TTL_HOURS || defaults.sessionTtlHours),
-        magicLinkTtlMinutes: Number(process.env.MAGIC_LINK_TTL_MINUTES || defaults.magicLinkTtlMinutes),
         contactThrottleSeconds: Number(process.env.CONTACT_THROTTLE_SECONDS || defaults.contactThrottleSeconds),
-        magicLinkThrottleSeconds: Number(process.env.MAGIC_LINK_THROTTLE_SECONDS || defaults.magicLinkThrottleSeconds),
+    };
+}
+
+function readOidcConfig() {
+    return {
+        appBaseUrl: process.env.APP_BASE_URL || defaults.appBaseUrl,
+        entraTenantId: required("ENTRA_TENANT_ID"),
+        entraPortalClientId: required("ENTRA_PORTAL_CLIENT_ID"),
+        entraPortalClientSecret: required("ENTRA_PORTAL_CLIENT_SECRET"),
+        oidcStateCookieName: process.env.OIDC_STATE_COOKIE_NAME || defaults.oidcStateCookieName,
+        oidcStateTtlMinutes: Number(process.env.OIDC_STATE_TTL_MINUTES || defaults.oidcStateTtlMinutes),
+        sessionCookieName: process.env.SESSION_COOKIE_NAME || defaults.sessionCookieName,
+        sessionTtlHours: Number(process.env.SESSION_TTL_HOURS || defaults.sessionTtlHours),
     };
 }
 
@@ -55,5 +66,6 @@ function readSessionConfig() {
 
 module.exports = {
     readConfig,
+    readOidcConfig,
     readSessionConfig,
 };

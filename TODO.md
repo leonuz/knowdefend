@@ -2,6 +2,7 @@
 
 ## High priority
 
+- deploy the Entra OIDC settings to the production Static Web App and run the pending/approve/sign-in smoke test
 - decide final cleanup strategy for the legacy root files
 - add Blob environment variables to the production Static Web App if not already set
 - validate private document listing and download flow in production after deploy
@@ -17,13 +18,15 @@
 ## Backend
 
 - add real Cosmos integration tests once credentials exist
-- add request logging and telemetry hooks
+- verify structured request and security telemetry in Application Insights
 - review session invalidation strategy in multi-device scenarios
+- decide whether the admin dashboard should stay token-based or move to a stronger operator auth path
 - add role or audience filters for private document visibility
 - decide whether downloads should stream through Functions or use short-lived SAS URLs
 
 ## Security
 
+- rotate `ENTRA_PORTAL_CLIENT_SECRET` before `2029-12-11`
 - add negative tests for oversized payloads and malformed content types
 - review secrets handling with Key Vault references
 - add authorization tests for private document access and direct blob bypass attempts

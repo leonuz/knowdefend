@@ -86,6 +86,7 @@ a {
 .ai-panel,
 .contact-panel,
 .contact-form,
+.portal-auth-panel,
 .hero-brief,
 .process-timeline article,
 .footer-callout {
@@ -369,8 +370,31 @@ a {
 .ai-panel,
 .contact-panel,
 .contact-form,
+.portal-auth-panel,
 .footer-callout {
     padding: 24px;
+}
+
+.portal-auth-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.portal-auth-panel h2,
+.portal-auth-panel p {
+    margin: 0;
+}
+
+.portal-auth-panel > p:not(.eyebrow) {
+    max-width: 48ch;
+    color: var(--muted);
+    line-height: 1.65;
+}
+
+.portal-auth-panel .form-actions {
+    margin-top: auto;
 }
 
 .service-block h3,

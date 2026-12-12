@@ -60,7 +60,11 @@ start_https() {
 
     require_privileged_port_access
 
-    echo "Starting HTTPS frontend on https://$DEV_HOST${DEV_PORT:-443}..."
+    local display_port=""
+    if [[ "$DEV_PORT" -ne 443 ]]; then
+        display_port=":$DEV_PORT"
+    fi
+    echo "Starting HTTPS frontend on https://$DEV_HOST$display_port..."
     (
         cd "$ROOT_DIR"
         nohup env DEV_HOST="$DEV_HOST" DEV_PORT="$DEV_PORT" API_PORT="$API_PORT" \

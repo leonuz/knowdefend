@@ -1,11 +1,9 @@
-const authForm = document.querySelector(".js-auth-form");
 const authStatus = document.querySelector(".js-auth-status");
 const logoutButton = document.querySelector(".js-logout-button");
 const sessionSummary = document.querySelector(".js-session-summary");
 const documentList = document.querySelector(".js-document-list");
 const documentStatus = document.querySelector(".js-document-status");
 const refreshDocumentsButton = document.querySelector(".js-documents-refresh");
-const namePattern = /^[a-zA-Z0-9 .,'()\-_/&]{2,120}$/;
 
 function updateStatus(message, state) {
     if (!authStatus) {
@@ -18,39 +16,6 @@ function updateStatus(message, state) {
     if (state) {
         authStatus.classList.add(state);
     }
-}
-
-function validateAuthForm(form) {
-    const formData = new FormData(form);
-    const email = String(formData.get("email") || "").trim().toLowerCase();
-    const name = String(formData.get("name") || "").trim();
-    const company = String(formData.get("company") || "").trim();
-    const website = String(formData.get("website") || "").trim();
-
-    if (website) {
-        return { ok: false, error: "Automated submission rejected." };
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return { ok: false, error: "Enter a valid work email." };
-    }
-
-    if (name && !namePattern.test(name)) {
-        return { ok: false, error: "Enter a valid name." };
-    }
-
-    if (company && !/^[a-zA-Z0-9 .,'()\-_/&]{0,120}$/.test(company)) {
-        return { ok: false, error: "Enter a valid company name." };
-    }
-
-    return {
-        ok: true,
-        payload: {
-            email,
-            name,
-            company,
-        },
-    };
 }
 
 function updateDocumentStatus(message, state) {
@@ -102,13 +67,21 @@ function showAuthRedirectStatus() {
     const auth = params.get("auth");
 
     if (auth === "unauthorized") {
-        updateStatus("This email is not approved for portal access yet.", "is-error");
+        updateStatus("This Microsoft account cannot access this tenant.", "is-error");
+    } else if (auth === "pending") {
+        updateStatus("Access requested. An administrator must approve this account before sign-in.", "is-error");
+    } else if (auth === "disabled") {
+        updateStatus("Portal access for this account is disabled.", "is-error");
     } else if (auth === "invalid") {
-        updateStatus("That sign-in link is invalid or already used.", "is-error");
+        updateStatus("The Entra sign-in response could not be validated. Start again.", "is-error");
     } else if (auth === "expired") {
-        updateStatus("That sign-in link has expired. Request a new link.", "is-error");
+        updateStatus("The sign-in attempt expired. Start again.", "is-error");
+    } else if (auth === "cancelled") {
+        updateStatus("Microsoft sign-in was cancelled.", "is-error");
     } else if (auth === "success") {
         updateStatus("Signed in successfully.", "is-success");
+    } else if (auth === "signed_out") {
+        updateStatus("Signed out.", "is-success");
     }
 }
 
@@ -151,7 +124,7 @@ async function loadSession() {
         const result = await response.json();
 
         if (!response.ok || !result.authenticated) {
-            sessionSummary.textContent = "No active session detected yet. Once auth is wired with Azure settings, this area can load user-specific content.";
+            sessionSummary.textContent = "No active session. Sign in with an approved KnowDefend Microsoft Entra account.";
             if (documentList) {
                 documentList.innerHTML = "";
             }
@@ -160,11 +133,11 @@ async function loadSession() {
         }
 
         const company = result.user.company ? ` from ${result.user.company}` : "";
-        sessionSummary.textContent = `Signed in as ${result.user.email}${company}. This portal can now be extended to list protected documents from Blob Storage.`;
+        sessionSummary.textContent = `Signed in as ${result.user.email}${company}.`;
         updateStatus("Active session detected.", "is-success");
         loadDocuments();
     } catch (error) {
-        sessionSummary.textContent = "Session lookup is available once the Azure Function app is configured.";
+        sessionSummary.textContent = "Session lookup is temporarily unavailable.";
         if (documentList) {
             documentList.innerHTML = "";
         }
@@ -172,48 +145,17 @@ async function loadSession() {
     }
 }
 
-if (authForm) {
-    authForm.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const validation = validateAuthForm(authForm);
-
-        if (!validation.ok) {
-            updateStatus(validation.error, "is-error");
-            return;
-        }
-
-        updateStatus("Sending magic link...", "");
-
-        const payload = validation.payload;
-
-        try {
-            const response = await fetch("/api/request-magic-link", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify(payload),
-            });
-
-            const result = await response.json().catch(() => ({}));
-
-            if (!response.ok) {
-                throw new Error(result.error || "Unable to send magic link right now.");
-            }
-
-            updateStatus(result.message || "Magic link sent.", "is-success");
-        } catch (error) {
-            updateStatus(error.message, "is-error");
-        }
-    });
-}
-
 if (logoutButton) {
     logoutButton.addEventListener("click", async () => {
         try {
-            await fetch("/api/logout", { method: "POST" });
-            updateStatus("Signed out.", "is-success");
-            loadSession();
+            const response = await fetch("/api/logout", { method: "POST" });
+            const result = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                throw new Error(result.error || "Unable to sign out right now.");
+            }
+
+            window.location.assign(result.logoutUrl || "/portal/?auth=signed_out");
         } catch (error) {
             updateStatus("Unable to sign out right now.", "is-error");
         }

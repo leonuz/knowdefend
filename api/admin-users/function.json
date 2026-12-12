@@ -7,7 +7,7 @@
       "direction": "in",
       "name": "req",
       "methods": ["get", "patch"],
-      "route": "admin/users"
+      "route": "portal-users"
     },
     {
       "type": "http",

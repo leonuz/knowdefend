@@ -10,6 +10,7 @@ Este documento define los recursos Azure usados por el stack actual de KnowDefen
 - Azure Storage Account
 - Azure Key Vault
 - Azure Monitor / Application Insights
+- Microsoft Entra ID
 - Resend
 
 ## Estado conocido del despliegue actual
@@ -18,7 +19,8 @@ Este documento define los recursos Azure usados por el stack actual de KnowDefen
 - la SWA productiva actual es `knowdefend`
 - la SWA vive en el resource group heredado `test`
 - los recursos de soporte más nuevos viven en `rg-knowdefend-dev`
-- los flujos de contacto y magic link con Cosmos ya funcionan de extremo a extremo
+- el flujo de contacto con Cosmos funciona de extremo a extremo
+- el OIDC de Entra limitado al tenant está implementado localmente y su app registration está configurada
 
 ## Orden recomendado de creación
 
@@ -28,7 +30,8 @@ Este documento define los recursos Azure usados por el stack actual de KnowDefen
 4. Key Vault
 5. Static Web App
 6. Application Insights / integración con Monitor
-7. DNS y configuración del remitente en Resend
+7. App registration de Microsoft Entra
+8. DNS y configuración del remitente en Resend
 
 ## Checklist de recursos
 
@@ -114,6 +117,7 @@ Salida esperada:
 
 - sitio público en `/`
 - portal en `/portal/`
+- dashboard administrativo en `/admin/`
 - endpoints serverless en `/api/*`
 
 ### 6. Application Insights / Monitor
@@ -125,11 +129,34 @@ Recurso dev actual:
 Registrar:
 
 - fallos de contacto
-- solicitudes de magic link bloqueadas por throttling
+- intentos OIDC rechazados o fallidos
 - fallos de verificación de auth
 - excepciones no controladas de Functions
 
-### 7. Resend
+### 7. Microsoft Entra ID
+
+Registro del portal:
+
+- display name: `knowdefend-portal`
+- tenant ID: `0ff944de-8f67-453e-83c9-6aaa2b8bcf46`
+- client ID: `432551d9-bc40-4fe3-8174-1dbf500c1ef2`
+- application object ID: `066b4f1b-55f9-4aa9-a345-0b7bf1478ee3`
+- service principal object ID: `d41daa3c-2551-4fe3-98f0-c32e829203fa`
+- tipo de cuenta: solo este directorio organizacional
+
+Redirect URIs:
+
+- `https://www.knowdefend.com/api/oidc-callback`
+- `https://sniperhack.uzc/api/oidc-callback`
+
+URIs registradas para volver después del logout:
+
+- `https://www.knowdefend.com/portal/`
+- `https://sniperhack.uzc/portal/`
+
+El client secret queda excluido de Git. Su fuente local es `.secrets/knowdefend-portal.env`; producción debe recibirlo mediante application settings de Static Web Apps o una referencia a Key Vault. Debe rotarse antes de `2029-12-11`.
+
+### 8. Resend
 
 Valores requeridos:
 
@@ -159,11 +186,16 @@ Estas variables deben existir en el entorno Production de la Static Web App:
 - `COSMOS_DB_CONTAINER_DOCUMENTS=documents`
 - `BLOB_STORAGE_CONNECTION_STRING`
 - `BLOB_CONTAINER_PRIVATE_DOCS=private-docs`
+- `APPLICATIONINSIGHTS_CONNECTION_STRING`
+- `ADMIN_API_TOKEN`
 - `SESSION_COOKIE_NAME=knowdefend_session`
 - `SESSION_TTL_HOURS=24`
-- `MAGIC_LINK_TTL_MINUTES=15`
+- `ENTRA_TENANT_ID=0ff944de-8f67-453e-83c9-6aaa2b8bcf46`
+- `ENTRA_PORTAL_CLIENT_ID=432551d9-bc40-4fe3-8174-1dbf500c1ef2`
+- `ENTRA_PORTAL_CLIENT_SECRET`
+- `OIDC_STATE_COOKIE_NAME=knowdefend_oidc_state`
+- `OIDC_STATE_TTL_MINUTES=10`
 - `CONTACT_THROTTLE_SECONDS=60`
-- `MAGIC_LINK_THROTTLE_SECONDS=60`
 
 ## Flujo de configuración local
 
@@ -182,6 +214,12 @@ npm run config:check
 npx func start --port 7172
 ```
 
+Si quieres el flujo de navegador más parecido a producción, también inicia el proxy HTTPS local del frontend:
+
+```bash
+./scripts/start-local-services.sh
+```
+
 ## Checklist de configuración productiva
 
 - establecer `APP_BASE_URL` como `https://www.knowdefend.com`
@@ -197,8 +235,12 @@ npx func start --port 7172
 - confirmar que `https://www.knowdefend.com/` responde con el sitio nuevo
 - confirmar que `https://www.knowdefend.com/portal/` responde
 - confirmar que contacto funciona y crea registros en `leads`
-- confirmar que el magic link crea sesión y autentica el portal
+- confirmar que Entra rechaza cuentas fuera del tenant KnowDefend
+- confirmar que el primer login del tenant aparece como `pending` en `/admin/`
+- aprobar el usuario y confirmar que el siguiente login Entra crea sesión
 - confirmar que logout elimina la sesión
+- confirmar que `/admin/` solo carga después de ingresar `ADMIN_API_TOKEN`
+- confirmar que el dashboard admin puede listar y actualizar usuarios del portal
 - confirmar que las respuestas incluyen CSP y otros headers de seguridad
 
 ## Sincronización de documentos privados
@@ -212,9 +254,40 @@ npm run docs:sync-private
 
 Ese script sube los documentos internos actuales y crea registros privados de metadata en Cosmos `documents`.
 
+## Setup de Application Insights
+
+La app actual de Functions ya quedó preparada para usar la integración nativa entre Azure Functions y Application Insights.
+
+Setting requerido en producción:
+
+- `APPLICATIONINSIGHTS_CONNECTION_STRING`
+
+Cambios ya aplicados en código:
+
+- `api/host.json` habilita logging y sampling para Application Insights
+- los flujos de contacto, auth, admin, sesión, logout, listado de documentos y descarga de documentos emiten logs estructurados usando `context.log`
+- esas trazas deberían aparecer en Application Insights en cuanto el connection string quede configurado en la Static Web App
+
 ## Próximas tareas inmediatas
 
-- cablear telemetría hacia Application Insights
 - decidir si se consolidan los recursos productivos en un solo resource group
-- agregar endpoints para documentos públicos y privados respaldados por Blob
 - agregar smoke checks para despliegues productivos
+
+## Flujo del dashboard admin
+
+El dashboard administrativo permite aprobar o deshabilitar usuarios después de que Entra valida su identidad del tenant.
+
+Flujo:
+
+1. abrir `/admin/`
+2. pegar `ADMIN_API_TOKEN`
+3. el navegador guarda el token solo en session storage
+4. el frontend envía `X-Admin-Token` a `GET /api/portal-users`
+5. `POST` o `PATCH` actualiza el container `users` en Cosmos DB
+6. los usuarios aprobados pueden recibir sesión del portal en su siguiente login Entra
+
+Notas operativas:
+
+- no reutilizar el token admin como token de sesión de usuario
+- rotar `ADMIN_API_TOKEN` si queda expuesto fuera de operadores confiables
+- mantener el dashboard detrás de HTTPS en producción y en pruebas locales

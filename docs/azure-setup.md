@@ -10,6 +10,7 @@ This document defines the Azure resources used by the current KnowDefend stack a
 - Azure Storage Account
 - Azure Key Vault
 - Azure Monitor / Application Insights
+- Microsoft Entra ID
 - Resend
 
 ## Current known deployment state
@@ -18,7 +19,8 @@ This document defines the Azure resources used by the current KnowDefend stack a
 - the current production-facing SWA resource is `knowdefend`
 - the SWA resource lives in the legacy resource group `test`
 - newer backend-supporting resources live in `rg-knowdefend-dev`
-- Cosmos-backed contact and magic-link flows are working end to end
+- the Cosmos-backed contact flow is working end to end
+- tenant-specific Entra OIDC is implemented locally and its app registration is configured
 
 ## Recommended creation order
 
@@ -28,7 +30,8 @@ This document defines the Azure resources used by the current KnowDefend stack a
 4. Key Vault
 5. Static Web App
 6. Application Insights / Monitor connection
-7. DNS and email sender setup for Resend
+7. Microsoft Entra app registration
+8. DNS and email sender setup for Resend
 
 ## Resource checklist
 
@@ -114,6 +117,7 @@ Expected output:
 
 - public site under `/`
 - portal under `/portal/`
+- admin dashboard under `/admin/`
 - serverless endpoints under `/api/*`
 
 ### 6. Application Insights / Monitor
@@ -125,11 +129,34 @@ Current dev resource:
 Track:
 
 - failed contact requests
-- throttled magic-link requests
+- rejected or failed OIDC authentication attempts
 - auth verification failures
 - unhandled Function exceptions
 
-### 7. Resend
+### 7. Microsoft Entra ID
+
+Portal registration:
+
+- display name: `knowdefend-portal`
+- tenant ID: `0ff944de-8f67-453e-83c9-6aaa2b8bcf46`
+- client ID: `432551d9-bc40-4fe3-8174-1dbf500c1ef2`
+- application object ID: `066b4f1b-55f9-4aa9-a345-0b7bf1478ee3`
+- service principal object ID: `d41daa3c-2551-4fe3-98f0-c32e829203fa`
+- supported accounts: this organizational directory only
+
+Redirect URIs:
+
+- `https://www.knowdefend.com/api/oidc-callback`
+- `https://sniperhack.uzc/api/oidc-callback`
+
+Registered post-logout return URIs:
+
+- `https://www.knowdefend.com/portal/`
+- `https://sniperhack.uzc/portal/`
+
+The client secret is excluded from Git. Its local source is `.secrets/knowdefend-portal.env`; production must receive it through Static Web App application settings or a Key Vault reference. Rotate it before `2029-12-11`.
+
+### 8. Resend
 
 Required values:
 
@@ -159,11 +186,16 @@ Set these in the Static Web App production environment:
 - `COSMOS_DB_CONTAINER_DOCUMENTS=documents`
 - `BLOB_STORAGE_CONNECTION_STRING`
 - `BLOB_CONTAINER_PRIVATE_DOCS=private-docs`
+- `APPLICATIONINSIGHTS_CONNECTION_STRING`
+- `ADMIN_API_TOKEN`
 - `SESSION_COOKIE_NAME=knowdefend_session`
 - `SESSION_TTL_HOURS=24`
-- `MAGIC_LINK_TTL_MINUTES=15`
+- `ENTRA_TENANT_ID=0ff944de-8f67-453e-83c9-6aaa2b8bcf46`
+- `ENTRA_PORTAL_CLIENT_ID=432551d9-bc40-4fe3-8174-1dbf500c1ef2`
+- `ENTRA_PORTAL_CLIENT_SECRET`
+- `OIDC_STATE_COOKIE_NAME=knowdefend_oidc_state`
+- `OIDC_STATE_TTL_MINUTES=10`
 - `CONTACT_THROTTLE_SECONDS=60`
-- `MAGIC_LINK_THROTTLE_SECONDS=60`
 
 ## Local configuration flow
 
@@ -182,6 +214,12 @@ npm run config:check
 npx func start --port 7172
 ```
 
+If you want the closest production-like browser flow, also start the local HTTPS frontend proxy:
+
+```bash
+./scripts/start-local-services.sh
+```
+
 ## Production configuration checklist
 
 - set `APP_BASE_URL` to `https://www.knowdefend.com`
@@ -197,8 +235,12 @@ npx func start --port 7172
 - confirm `https://www.knowdefend.com/` responds with the rebuilt site
 - confirm `https://www.knowdefend.com/portal/` responds
 - confirm contact submissions succeed and create `leads` records
-- confirm magic-link login creates a session and signs in the portal
+- confirm Entra rejects accounts outside the KnowDefend tenant
+- confirm a first tenant login appears as `pending` in `/admin/`
+- approve the user and confirm the next Entra login creates a portal session
 - confirm logout clears the session
+- confirm `/admin/` loads only after entering `ADMIN_API_TOKEN`
+- confirm the admin dashboard can list and update portal users
 - confirm response headers include CSP, frame protection, and referrer policy
 
 ## Private docs sync
@@ -212,9 +254,40 @@ npm run docs:sync-private
 
 That script uploads the current internal docs and creates private metadata records in Cosmos `documents`.
 
+## Application Insights setup
+
+The current Functions app is prepared to use the native Azure Functions to Application Insights integration.
+
+Required production setting:
+
+- `APPLICATIONINSIGHTS_CONNECTION_STRING`
+
+Current code changes already in place:
+
+- `api/host.json` enables Application Insights logging and sampling settings
+- the contact, auth, admin, session, logout, document list, and document download flows emit structured logs through `context.log`
+- these traces should appear in Application Insights once the connection string is configured in the Static Web App environment
+
 ## Immediate next tasks
 
-- wire Application Insights telemetry in the Functions code path
 - decide whether to consolidate production resources into one resource group
-- add Blob-backed public/private document endpoints
 - add smoke checks for production deploys
+
+## Admin dashboard flow
+
+The admin dashboard is an operator-only path for approving or disabling portal users after Entra validates their tenant identity.
+
+Flow:
+
+1. open `/admin/`
+2. paste `ADMIN_API_TOKEN`
+3. the browser stores the token only in session storage
+4. the frontend sends `X-Admin-Token` to `GET /api/portal-users`
+5. `POST` or `PATCH` updates the `users` container in Cosmos DB
+6. approved users become eligible for a portal session on their next Entra sign-in
+
+Operational notes:
+
+- do not reuse the admin token as a user session token
+- rotate `ADMIN_API_TOKEN` if it is exposed outside trusted operators
+- keep the dashboard behind HTTPS in production and local testing

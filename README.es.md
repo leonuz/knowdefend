@@ -30,10 +30,11 @@ El proyecto usa una solución limpia basada en Azure con:
 ### Backend
 
 - `api/contact` procesa solicitudes de contacto
-- `api/request-magic-link` envía enlaces de acceso
-- `api/verify-magic-link` valida enlaces y crea sesiones
+- `api/oidc-login` inicia el login de Microsoft Entra con Authorization Code + PKCE
+- `api/oidc-callback` valida la identidad Entra, registra solicitudes y crea sesiones aprobadas
 - `api/me` devuelve el estado actual de sesión
 - `api/logout` cierra sesiones
+- `api/admin-users` gestiona el estado de usuarios del portal detrás de un token administrativo
 
 ### Servicios de apoyo
 
@@ -93,9 +94,17 @@ npx func start --port 7172
 
 Necesitarás un `local.settings.json` real basado en `api/local.settings.example.json` para probar el flujo completo del backend.
 
+Para el flujo local más parecido a producción, levanta el proxy HTTPS del frontend y el host de Functions juntos:
+
+```bash
+./scripts/start-local-services.sh
+```
+
+Ese script inicia la API en `7172` y sirve la app por HTTPS a través de `scripts/dev-https-server.js`, incluyendo el proxy de `/api/*`.
+
 ### Control de acceso al portal
 
-El acceso al portal queda cerrado por defecto. El endpoint de magic link registra emails desconocidos como `pending` y solo envía enlaces de inicio de sesión a usuarios con `status: "approved"` en Cosmos DB.
+El acceso al portal queda cerrado por defecto. Entra autentica cuentas del tenant KnowDefend; la primera validación de identidad registra al usuario como `pending` en Cosmos DB. Solo los usuarios con `status: "approved"` reciben una sesión del portal.
 
 Aprobar o deshabilitar un usuario desde `api/`:
 
@@ -106,17 +115,27 @@ npm run user:status -- cliente@example.com disabled
 
 También puedes usar el dashboard administrativo en `/admin/`. Configura `ADMIN_API_TOKEN` como un application setting largo y aleatorio en Azure Static Web Apps, y luego pega ese token en el dashboard para listar usuarios pendientes y cambiar su estado.
 
+El flujo administrativo usa token y no sesión:
+
+- el token se escribe una sola vez por sesión del navegador
+- el navegador lo envía solo como `X-Admin-Token`
+- el backend lo valida contra `ADMIN_API_TOKEN`
+- los cambios de estado actualizan el container `users`, que controla quién puede recibir una sesión del portal
+
 ## Estado de seguridad
 
 El proyecto ya incluye:
 
 - validación del lado cliente y servidor
 - campos honeypot para rechazar bots básicos
-- throttling de solicitudes para contacto y acceso al portal
-- control explícito de usuarios aprobados para magic links del portal
-- tokens hash para magic links y sesiones
+- throttling para solicitudes de contacto
+- OIDC de Microsoft Entra limitado al tenant, con Authorization Code, PKCE, state y nonce
+- control explícito de usuarios aprobados después de la autenticación Entra
+- dashboard administrativo protegido por token para gestionar acceso al portal
+- tokens de sesión hasheados y transacciones OIDC de corta duración
 - cookies seguras
 - headers de seguridad restrictivos
+- hooks de telemetría estructurada para contacto, auth, admin, sesión, logout y documentos
 - pruebas automáticas de validación
 
 Ver:
@@ -140,7 +159,9 @@ El sitio reconstruido ya está desplegado y sirviendo tráfico en producción.
 
 - sitio público: `https://www.knowdefend.com/`
 - portal: `https://www.knowdefend.com/portal/`
+- dashboard admin: `https://www.knowdefend.com/admin/`
 - flujo de contacto: funcionando
-- flujo de magic link: funcionando
+- flujo OIDC con Entra: implementado; falta cargar settings productivos y validar el despliegue
+- flujo de administración de usuarios: funcionando
 
-La entrega de documentos desde Blob, la telemetría y la limpieza de infraestructura todavía están pendientes.
+La limpieza de infraestructura y los smoke checks ampliados todavía están pendientes.

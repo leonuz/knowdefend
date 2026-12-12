@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 
 const { createToken, hashToken, addMinutes } = require("../shared/auth");
 const { createCookie, getCookies } = require("../shared/http");
+const { logoutUrl } = require("../shared/oidc");
 
 test("createToken returns a 48-character hex token", () => {
     const token = createToken();
@@ -29,4 +30,14 @@ test("createCookie and getCookies interoperate", () => {
     });
 
     assert.equal(cookies["__Host-test"], "value123");
+});
+
+test("logoutUrl returns to the registered portal root", () => {
+    const url = new URL(logoutUrl({
+        entraTenantId: "tenant-test",
+        appBaseUrl: "https://www.knowdefend.com",
+    }));
+
+    assert.equal(url.host, "login.microsoftonline.com");
+    assert.equal(url.searchParams.get("post_logout_redirect_uri"), "https://www.knowdefend.com/portal/");
 });

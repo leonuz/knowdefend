@@ -2,7 +2,6 @@
 
 ## High priority
 
-- deploy the Entra OIDC settings to the production Static Web App and run the pending/approve/sign-in smoke test
 - decide final cleanup strategy for the legacy root files
 - add Blob environment variables to the production Static Web App if not already set
 - validate private document listing and download flow in production after deploy

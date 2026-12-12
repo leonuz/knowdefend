@@ -21,6 +21,8 @@ Este documento define los recursos Azure usados por el stack actual de KnowDefen
 - los recursos de soporte más nuevos viven en `rg-knowdefend-dev`
 - el flujo de contacto con Cosmos funciona de extremo a extremo
 - el OIDC de Entra limitado al tenant está implementado localmente y su app registration está configurada
+- el OIDC de Entra está desplegado y validado en `https://www.knowdefend.com/portal/`
+- la Static Web App productiva continúa con SKU `Free`
 
 ## Orden recomendado de creación
 
@@ -155,6 +157,16 @@ URIs registradas para volver después del logout:
 - `https://sniperhack.uzc/portal/`
 
 El client secret queda excluido de Git. Su fuente local es `.secrets/knowdefend-portal.env`; producción debe recibirlo mediante application settings de Static Web Apps o una referencia a Key Vault. Debe rotarse antes de `2029-12-11`.
+
+Identidad de automatización:
+
+- display name: `knowdefend-oidc-automation`
+- client ID: `a6708c23-d4e7-4080-9827-b560e4003302`
+- service principal object ID: `2c67ab10-0a1d-45b9-a94a-07f8225c796f`
+- Microsoft Graph: `Application.ReadWrite.OwnedBy`
+- Azure RBAC: `Contributor`, limitado solamente al recurso Static Web App `test/knowdefend`
+
+No ampliar el rol Azure al resource group ni a la suscripción. El rol sobre el recurso se usa únicamente para application settings productivos; la automatización no debe cambiar el SKU `Free`.
 
 ### 8. Resend
 

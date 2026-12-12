@@ -29,6 +29,8 @@ All notable changes to this project will be documented in this file.
 - portal now lists authenticated private documents backed by Cosmos metadata
 - deployment is live at `https://www.knowdefend.com/` and `https://www.knowdefend.com/portal/`
 - first-time Entra users are recorded as `pending`; only approved users receive portal sessions
+- Entra OIDC settings and the portal implementation were deployed to the production Static Web App
+- production smoke tests validated OIDC redirect, admin authorization, logout, and removal of legacy endpoints
 
 ### Removed
 

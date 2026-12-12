@@ -29,6 +29,8 @@ Todos los cambios importantes de este proyecto se documentarán en este archivo.
 - el portal ahora lista documentos privados autenticados respaldados por metadata en Cosmos
 - el despliegue está activo en `https://www.knowdefend.com/` y `https://www.knowdefend.com/portal/`
 - los usuarios Entra nuevos quedan `pending`; solo usuarios aprobados reciben sesión
+- los settings OIDC y el portal fueron desplegados en la Static Web App productiva
+- los smoke tests productivos validaron redirect OIDC, autorización admin, logout y eliminación de endpoints legados
 
 ### Eliminado
 

@@ -2,7 +2,6 @@
 
 ## Alta prioridad
 
-- desplegar los settings OIDC de Entra en la Static Web App productiva y ejecutar la prueba pending/aprobar/login
 - decidir la estrategia final de limpieza de los archivos legados en la raíz
 - agregar las variables de Blob a la Static Web App de producción si todavía faltan
 - validar en producción el listado y descarga de documentos privados después del deploy

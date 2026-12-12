@@ -160,7 +160,7 @@ The rebuilt site is deployed and serving production traffic.
 - portal: `https://www.knowdefend.com/portal/`
 - admin dashboard: `https://www.knowdefend.com/admin/`
 - contact flow: working
-- Entra OIDC auth flow: implemented; production app settings and deployment validation pending
+- Entra OIDC auth flow: deployed and validated in production
 - admin user-management flow: working
 
 Infrastructure cleanup and expanded deployment smoke checks are still pending.

@@ -161,7 +161,7 @@ El sitio reconstruido ya está desplegado y sirviendo tráfico en producción.
 - portal: `https://www.knowdefend.com/portal/`
 - dashboard admin: `https://www.knowdefend.com/admin/`
 - flujo de contacto: funcionando
-- flujo OIDC con Entra: implementado; falta cargar settings productivos y validar el despliegue
+- flujo OIDC con Entra: desplegado y validado en producción
 - flujo de administración de usuarios: funcionando
 
 La limpieza de infraestructura y los smoke checks ampliados todavía están pendientes.
